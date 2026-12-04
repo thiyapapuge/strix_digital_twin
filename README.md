@@ -13,7 +13,7 @@ Le drone exécute une mission automatique simple :
 | Fichier | Rôle |
 |---|---|
 | `drone_foret.sh` | Lance PX4 + Gazebo (monde forest), attend que PX4 soit prêt, exécute la mission puis arrête la simulation. |
-| `decollage_atterrissage.py` | La mission elle-même, en Python avec `pymavlink` (connexion MAVLink sur `udp:14540`). |
+| `decollage_atterrissage.py` | La mission elle-même, en Python avec `pymavlink` (connexion MAVLink sur `udp:14540`). Enregistre aussi les mesures dans un fichier CSV. |
 
 ## Prérequis
 
@@ -57,6 +57,43 @@ La simulation reste ouverte après la mission (pratique pour relancer une missio
 ```bash
 kill -- -<PID>
 ```
+
+### Capteur de distance (ToF) : `--lidar`
+
+```bash
+./drone_foret.sh --lidar
+```
+
+Lance le modèle **`gz_x500_lidar_down`** (toujours dans le monde forest) au lieu du x500 classique : c'est le même drone, équipé d'un capteur de distance orienté vers le bas (portée 0,1 – 100 m). PX4 publie ses mesures dans le message MAVLink `DISTANCE_SENSOR`.
+
+Les options se combinent : `./drone_foret.sh --lidar --garder`.
+
+> Si une simulation tourne déjà, elle est réutilisée telle quelle : `--lidar` ne change alors pas le modèle. Arrêtez-la d'abord pour changer de drone.
+
+## Fichier de mesures (CSV)
+
+À chaque mission, le script crée un fichier `mesures_AAAAMMJJ_HHMMSS.csv` (par exemple `mesures_20261204_155510.csv`) à côté de `decollage_atterrissage.py`. Une ligne est écrite environ **10 fois par seconde**, du début à la fin de la mission :
+
+| Colonne | Contenu |
+|---|---|
+| `temps_s` | temps écoulé depuis le début de l'enregistrement, en secondes |
+| `distance_tof_m` | distance mesurée par le capteur ToF (`DISTANCE_SENSOR.current_distance`), en mètres ; vide si pas de mesure (pas de capteur, hors portée ou mesure de plus d'1 s) |
+| `altitude_relative_m` | altitude relative estimée par PX4 (`GLOBAL_POSITION_INT.relative_alt`), en mètres |
+| `phase` | `sol`, `decollage`, `stationnaire` ou `atterrissage` |
+
+Si `DISTANCE_SENSOR` n'arrive pas tout seul, le script le demande à 10 Hz avec `MAV_CMD_SET_MESSAGE_INTERVAL`. Sans `--lidar`, il n'y a pas de capteur : la colonne `distance_tof_m` reste vide et un avertissement s'affiche.
+
+À la fin de la mission, un résumé compare la distance ToF moyenne pendant le vol stationnaire à `ALTITUDE_M` :
+
+```
+📊 Résumé capteur ToF (vol stationnaire)
+   mesures         : 100
+   distance ToF    : 14.94 m en moyenne (écart-type 0.19 m, min 14.47, max 15.13)
+   consigne        : ALTITUDE_M = 15.00 m
+   différence      : -0.06 m (-0.4 %)
+```
+
+Le capteur mesure la distance jusqu'à la première surface sous le drone : au-dessus d'un arbre, elle sera plus courte que l'altitude. Les fichiers `*.csv` sont ignorés par git.
 
 ## Modifier la mission
 
